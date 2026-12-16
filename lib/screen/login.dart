@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:taskly/theme/theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -11,12 +12,11 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _gmailController = TextEditingController();
-  bool _isChecking = false;
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: ['email', 'profile'],
+  );
 
-  static const List<Map<String, String>> _savedGoogleAccounts = [
-    {'name': 'Taskly User', 'email': 'taskly.user@gmail.com'},
-    {'name': 'Work Account', 'email': 'work.taskly@gmail.com'},
-  ];
+  bool _isChecking = false;
 
   @override
   void dispose() {
@@ -25,126 +25,54 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   bool _isValidGmail(String value) {
-    final trimmed = value.trim();
     return RegExp(r'^[^@\s]+@gmail\.com$', caseSensitive: false)
-        .hasMatch(trimmed);
+        .hasMatch(value.trim());
   }
 
-  Future<void> _verifyAndOpenHome(String email) async {
-    setState(() => _isChecking = true);
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+  void _openHome(String email) {
     if (!mounted) return;
-    setState(() => _isChecking = false);
-
     Navigator.of(context).pushReplacementNamed(
       '/tasks',
       arguments: email.trim().toLowerCase(),
     );
   }
 
-  Future<void> _onContinuePressed() async {
+  Future<void> _onContinueWithGoogle() async {
     if (_isChecking) return;
 
-    final entered = _gmailController.text.trim();
-    if (entered.isEmpty) {
-      await _showAccountChooser();
+    final typedEmail = _gmailController.text.trim();
+    if (typedEmail.isNotEmpty) {
+      if (_formKey.currentState?.validate() ?? false) {
+        setState(() => _isChecking = true);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (!mounted) return;
+        setState(() => _isChecking = false);
+        _openHome(typedEmail);
+      }
       return;
     }
 
-    if (_formKey.currentState?.validate() ?? false) {
-      await _verifyAndOpenHome(entered);
-    }
-  }
+    // Open the real Google Account picker from the user's device/browser
+    setState(() => _isChecking = true);
+    try {
+      final GoogleSignInAccount? account = await _googleSignIn.signIn();
+      if (!mounted) return;
+      setState(() => _isChecking = false);
 
-  Future<void> _showAccountChooser() async {
-    final chosenEmail = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: AppTheme.surfaceWhite,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Choose a Google account',
-                style: TextStyle(
-                  color: AppTheme.headingNavy,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'to continue to Taskly',
-                style: TextStyle(color: AppTheme.mutedSlate, fontSize: 13),
-              ),
-              const SizedBox(height: 14),
-              for (final account in _savedGoogleAccounts)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: AppTheme.primarySoftTint,
-                    child: Text(
-                      account['name']![0],
-                      style: const TextStyle(
-                        color: AppTheme.primaryIndigo,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  title: Text(
-                    account['name']!,
-                    style: const TextStyle(
-                      color: AppTheme.headingNavy,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(account['email']!),
-                  onTap: () => Navigator.of(context).pop(account['email']),
-                ),
-              const Divider(color: AppTheme.borderLight),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFF1F5F9),
-                  child: Icon(
-                    Icons.person_add_alt_1_outlined,
-                    color: AppTheme.headingNavy,
-                    size: 20,
-                  ),
-                ),
-                title: const Text(
-                  'Use another Gmail account',
-                  style: TextStyle(
-                    color: AppTheme.headingNavy,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                onTap: () => Navigator.of(context).pop('__manual__'),
-              ),
-            ],
+      if (account != null) {
+        _openHome(account.email);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isChecking = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Google OAuth Client ID is not configured yet. Enter your @gmail.com above to continue.',
           ),
         ),
-      ),
-    );
-
-    if (!mounted || chosenEmail == null) return;
-
-    if (chosenEmail == '__manual__') {
-      // Focus stays on screen so user can type their Gmail above
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter your @gmail.com address above.')),
       );
-      return;
     }
-
-    _gmailController.text = chosenEmail;
-    await _verifyAndOpenHome(chosenEmail);
   }
 
   @override
@@ -198,20 +126,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _gmailController,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _onContinuePressed(),
+                    onFieldSubmitted: (_) => _onContinueWithGoogle(),
                     validator: (value) {
                       final v = value?.trim() ?? '';
-                      if (v.isEmpty) {
-                        return 'Enter your Gmail or choose an account';
-                      }
+                      if (v.isEmpty) return null;
                       if (!_isValidGmail(v)) {
                         return 'Please enter a valid @gmail.com address';
                       }
                       return null;
                     },
                     decoration: InputDecoration(
-                      labelText: 'Gmail address',
-                      hintText: 'name@gmail.com',
+                      labelText: 'Gmail address (optional if using Google popup)',
+                      hintText: 'yourname@gmail.com',
                       prefixIcon: const Icon(
                         Icons.mail_outline_rounded,
                         color: AppTheme.mutedSlate,
@@ -253,7 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: double.infinity,
                     height: 54,
                     child: OutlinedButton(
-                      onPressed: _isChecking ? null : _onContinuePressed,
+                      onPressed: _isChecking ? null : _onContinueWithGoogle,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: AppTheme.surfaceWhite,
                         foregroundColor: AppTheme.headingNavy,
@@ -279,17 +205,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                 fontSize: 15,
                               ),
                             ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    onPressed: _isChecking ? null : _showAccountChooser,
-                    child: const Text(
-                      'Choose a saved Google account',
-                      style: TextStyle(
-                        color: AppTheme.primaryIndigo,
-                        fontWeight: FontWeight.w600,
-                      ),
                     ),
                   ),
                 ],
