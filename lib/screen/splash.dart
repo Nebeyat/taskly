@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:taskly/theme/theme.dart';
 
@@ -14,7 +13,7 @@ class _SplashScreenState extends State<SplashScreen> {
   void initState() {
     super.initState();
 
-    // Wait 1.6 seconds, then open the login screen
+    
     Future.delayed(const Duration(milliseconds: 1600), () {
       if (!mounted) return;
 
@@ -31,13 +30,13 @@ class _SplashScreenState extends State<SplashScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Taskly logo
+            
               Container(
                 width: 108,
                 height: 108,
                 decoration: BoxDecoration(
                   color: AppTheme.surfaceWhite,
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius:BorderRadius.circular(28)
                 ),
                 child: const Icon(
                   Icons.check_rounded,
@@ -48,7 +47,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
               const SizedBox(height: 24),
 
-              // App name
+              
               const Text(
                 'Taskly',
                 style: TextStyle(
@@ -61,7 +60,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
               const SizedBox(height: 8),
 
-              // App tagline
+              
               Text(
                 'Plan, schedule, track',
                 style: TextStyle(
