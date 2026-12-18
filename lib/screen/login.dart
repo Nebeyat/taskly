@@ -52,7 +52,6 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    // Open the real Google Account picker from the user's device/browser
     setState(() => _isChecking = true);
     try {
       final GoogleSignInAccount? account = await _googleSignIn.signIn();

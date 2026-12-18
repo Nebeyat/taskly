@@ -1,26 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:taskly/screen/calendar.dart';
+import 'package:taskly/screen/history.dart';
 import 'package:taskly/screen/new_task.dart';
+import 'package:taskly/screen/setting.dart';
 import 'package:taskly/theme/theme.dart';
-
-class _TaskEntry {
-  _TaskEntry({
-    required this.title,
-    required this.description,
-    required this.dueDate,
-    required this.category,
-    required this.reminder,
-    required this.repeat,
-    this.isCompleted = false,
-  });
-
-  final String title;
-  final String description;
-  final DateTime dueDate;
-  final String category;
-  final String reminder;
-  final String repeat;
-  bool isCompleted;
-}
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
@@ -32,14 +15,16 @@ class TasksScreen extends StatefulWidget {
 class _TasksScreenState extends State<TasksScreen> {
   int _tabIndex = 0;
   String _filter = 'All';
+  int _nextTaskNumber = 1;
 
   // Starts empty for a newly signed-in user
-  final List<_TaskEntry> _tasks = [];
+  final List<TaskEntry> _tasks = [];
   final List<String> _history = [];
 
-  late DateTime _selectedDate;
-  late int _calendarYear;
-  late int _calendarMonth;
+  final Map<String, List<String>> _categories = {
+    'Work': ['Backend', 'Mobile', 'Meetings'],
+    'Personal': ['Health', 'Shopping', 'Study'],
+  };
 
   static const _weekdaysFull = [
     'Monday', 'Tuesday', 'Wednesday', 'Thursday',
@@ -54,41 +39,16 @@ class _TasksScreenState extends State<TasksScreen> {
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
-  static const _ethMonths = [
-    'Meskerem', 'Tikimt', 'Hidar', 'Tahsas', 'Tir', 'Yekatit',
-    'Megabit', 'Miyazya', 'Ginbot', 'Sene', 'Hamle', 'Nehase', 'Pagume',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    final now = DateTime.now();
-    _selectedDate = DateTime(now.year, now.month, now.day);
-    _calendarYear = now.year;
-    _calendarMonth = now.month;
-  }
-
-  String _toEthiopianLabel(DateTime d) {
-    final a = (14 - d.month) ~/ 12;
-    final y = d.year + 4800 - a;
-    final m = d.month + 12 * a - 3;
-    final jdn = d.day +
-        (153 * m + 2) ~/ 5 +
-        365 * y +
-        y ~/ 4 -
-        y ~/ 100 +
-        y ~/ 400 -
-        32045;
-    final r = (jdn - 1723856) % 1461;
-    final n = (r % 365) + 365 * (r ~/ 1460);
-    final ethYear = 4 * ((jdn - 1723856) ~/ 1461) + (r ~/ 365) - (r ~/ 1460);
-    final ethMonth = (n ~/ 30) + 1;
-    final ethDay = (n % 30) + 1;
-    return '${_ethMonths[ethMonth - 1]} $ethDay, $ethYear';
-  }
 
   bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool _isWithinNext7Days(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = DateTime(d.year, d.month, d.day).difference(today).inDays;
+    return diff >= 0 && diff <= 6;
+  }
 
   String _headerDate(DateTime d) =>
       '${_weekdaysFull[d.weekday - 1]}, ${_monthsFull[d.month - 1]} ${d.day}';
@@ -98,72 +58,60 @@ class _TasksScreenState extends State<TasksScreen> {
     return '${_weekdaysShort[d.weekday - 1]}, ${_monthsShort[d.month - 1]} ${d.day}';
   }
 
-  List<_TaskEntry> get _filteredTasks {
-    final now = DateTime.now();
-    if (_filter == 'Today') {
-      return _tasks.where((t) => _isSameDay(t.dueDate, now)).toList();
+  List<TaskEntry> _tasksForFilter(String filter) {
+    if (filter == 'All') return _tasks;
+    if (filter == 'Today') {
+      return _tasks.where((t) => _isSameDay(t.dueDate, DateTime.now())).toList();
     }
-    if (_filter == 'Work') {
-      return _tasks.where((t) => t.category.startsWith('Work')).toList();
+    if (filter == '7 days') {
+      return _tasks.where((t) => _isWithinNext7Days(t.dueDate)).toList();
     }
-    if (_filter == 'Personal') {
-      return _tasks.where((t) => t.category == 'Personal').toList();
-    }
-    return _tasks;
+    return _tasks.where((t) => t.category == filter).toList();
   }
 
-  List<_TaskEntry> _tasksOnDay(DateTime day) =>
-      _tasks.where((t) => _isSameDay(t.dueDate, day)).toList();
-
-  int _taskCountInMonth(int year, int month) =>
-      _tasks.where((t) => t.dueDate.year == year && t.dueDate.month == month).length;
-
   Future<void> _openNewTask() async {
-    final draft = await Navigator.of(context).push<TaskDraft>(
-      MaterialPageRoute<TaskDraft>(builder: (_) => const NewTaskScreen()),
+    final draft = await Navigator.of(context).push<TaskEntry>(
+      MaterialPageRoute<TaskEntry>(
+        builder: (_) => NewTaskScreen(
+          categories: _categories,
+          onAddCategory: (cat) {
+            setState(() => _categories.putIfAbsent(cat, () => ['General']));
+          },
+          onAddSubcategory: (cat, sub) {
+            setState(() {
+              final list = _categories.putIfAbsent(cat, () => []);
+              if (!list.contains(sub)) list.add(sub);
+            });
+          },
+        ),
+      ),
     );
     if (draft == null || !mounted) return;
     setState(() {
-      _tasks.insert(
-        0,
-        _TaskEntry(
-          title: draft.title,
-          description: draft.description,
-          dueDate: draft.dueDate,
-          category: draft.category,
-          reminder: draft.reminder,
-          repeat: draft.repeat,
-        ),
-      );
-      _selectedDate = DateTime(
-        draft.dueDate.year,
-        draft.dueDate.month,
-        draft.dueDate.day,
-      );
-      _calendarYear = draft.dueDate.year;
-      _calendarMonth = draft.dueDate.month;
-      _history.insert(0, 'Created "${draft.title}"');
+      draft.number = _nextTaskNumber++;
+      _tasks.insert(0, draft);
+      _history.insert(0, 'Created #${draft.number} "${draft.title}"');
     });
   }
 
-  void _toggleTask(_TaskEntry task) {
+  void _toggleTask(TaskEntry task) {
     setState(() {
       task.isCompleted = !task.isCompleted;
       _history.insert(
         0,
-        '${task.isCompleted ? "Completed" : "Reopened"} "${task.title}"',
+        '${task.isCompleted ? "Completed" : "Reopened"} #${task.number} "${task.title}"',
       );
     });
   }
 
-  void _showTaskDetails(_TaskEntry task) {
+  void _showTaskDetails(TaskEntry task) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppTheme.surfaceWhite,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (context) => SafeArea(
+      builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
           child: Column(
@@ -174,7 +122,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      task.title,
+                      '#${task.number}  ${task.title}',
                       style: const TextStyle(
                         color: AppTheme.headingNavy,
                         fontSize: 20,
@@ -184,28 +132,23 @@ class _TasksScreenState extends State<TasksScreen> {
                   ),
                   IconButton(
                     onPressed: () {
-                      Navigator.of(context).pop();
+                      Navigator.of(ctx).pop();
                       setState(() {
                         _tasks.remove(task);
-                        _history.insert(0, 'Deleted "${task.title}"');
+                        _history.insert(
+                            0, 'Deleted #${task.number} "${task.title}"');
                       });
                     },
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: AppTheme.accentRose,
-                    ),
+                    icon: const Icon(Icons.delete_outline_rounded,
+                        color: AppTheme.accentRose),
                   ),
                 ],
               ),
               if (task.description.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Text(
-                  task.description,
-                  style: const TextStyle(
-                    color: AppTheme.mutedSlate,
-                    fontSize: 14,
-                  ),
-                ),
+                Text(task.description,
+                    style: const TextStyle(
+                        color: AppTheme.mutedSlate, fontSize: 14)),
               ],
               const SizedBox(height: 14),
               Wrap(
@@ -214,7 +157,8 @@ class _TasksScreenState extends State<TasksScreen> {
                 children: [
                   _infoBadge(Icons.calendar_today_rounded,
                       '${_monthsShort[task.dueDate.month - 1]} ${task.dueDate.day}, ${task.dueDate.year}'),
-                  _infoBadge(Icons.folder_outlined, task.category),
+                  _infoBadge(Icons.folder_outlined,
+                      '${task.category} › ${task.subcategory}'),
                   _infoBadge(Icons.notifications_none_rounded, task.reminder),
                   _infoBadge(Icons.repeat_rounded, task.repeat),
                 ],
@@ -225,19 +169,18 @@ class _TasksScreenState extends State<TasksScreen> {
                 height: 48,
                 child: ElevatedButton(
                   onPressed: () {
-                    Navigator.of(context).pop();
+                    Navigator.of(ctx).pop();
                     _toggleTask(task);
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryIndigo,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                        borderRadius: BorderRadius.circular(14)),
                   ),
-                  child: Text(
-                    task.isCompleted ? 'Mark as incomplete' : 'Mark as completed',
-                  ),
+                  child: Text(task.isCompleted
+                      ? 'Mark as incomplete'
+                      : 'Mark as completed'),
                 ),
               ),
             ],
@@ -258,14 +201,11 @@ class _TasksScreenState extends State<TasksScreen> {
           children: [
             Icon(icon, size: 14, color: AppTheme.primaryIndigo),
             const SizedBox(width: 6),
-            Text(
-              text,
-              style: const TextStyle(
-                color: AppTheme.primaryIndigo,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text(text,
+                style: const TextStyle(
+                    color: AppTheme.primaryIndigo,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600)),
           ],
         ),
       );
@@ -280,9 +220,27 @@ class _TasksScreenState extends State<TasksScreen> {
       body: SafeArea(
         child: switch (_tabIndex) {
           0 => _buildTasksTab(),
-          1 => _buildCalendarTab(),
-          2 => _buildHistoryTab(),
-          _ => _buildSettingsTab(signedInEmail),
+          1 => CalendarTab(
+              tasks: _tasks,
+              onToggleTask: _toggleTask,
+              onTapTask: _showTaskDetails,
+            ),
+          2 => HistoryTab(history: _history),
+          _ => SettingsTab(
+              signedInEmail: signedInEmail,
+              categories: _categories,
+              onAddCategory: (cat) {
+                setState(() => _categories.putIfAbsent(cat, () => ['General']));
+              },
+              onAddSubcategory: (cat, sub) {
+                setState(() {
+                  final list = _categories.putIfAbsent(cat, () => []);
+                  if (!list.contains(sub)) list.add(sub);
+                });
+              },
+              onSignOut: () =>
+                  Navigator.of(context).pushReplacementNamed('/login'),
+            ),
         },
       ),
       floatingActionButton: (_tabIndex == 0 || _tabIndex == 1)
@@ -325,20 +283,43 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   Widget _buildTasksTab() {
-    final items = _filteredTasks;
+    final items = _tasksForFilter(_filter);
+    final filterKeys = ['All', 'Today', '7 days', ..._categories.keys];
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'My tasks',
-            style: TextStyle(
-              color: AppTheme.headingNavy,
-              fontWeight: FontWeight.w800,
-              fontSize: 30,
-              letterSpacing: -0.5,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'My tasks',
+                style: TextStyle(
+                  color: AppTheme.headingNavy,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 30,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppTheme.primarySoftTint,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  '${_tasks.length} total',
+                  style: const TextStyle(
+                    color: AppTheme.primaryIndigo,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 4),
           Text(
@@ -350,13 +331,10 @@ class _TasksScreenState extends State<TasksScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _filterChip('All'),
-                const SizedBox(width: 10),
-                _filterChip('Today'),
-                const SizedBox(width: 10),
-                _filterChip('Work'),
-                const SizedBox(width: 10),
-                _filterChip('Personal'),
+                for (final key in filterKeys) ...[
+                  _filterChip(key, _tasksForFilter(key).length),
+                  const SizedBox(width: 10),
+                ],
               ],
             ),
           ),
@@ -376,11 +354,8 @@ class _TasksScreenState extends State<TasksScreen> {
                               color: AppTheme.primarySoftTint,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
-                              Icons.task_alt_rounded,
-                              size: 36,
-                              color: AppTheme.primaryIndigo,
-                            ),
+                            child: const Icon(Icons.task_alt_rounded,
+                                size: 36, color: AppTheme.primaryIndigo),
                           ),
                           const SizedBox(height: 16),
                           const Text(
@@ -395,9 +370,7 @@ class _TasksScreenState extends State<TasksScreen> {
                           const Text(
                             'Tap + to create your first task',
                             style: TextStyle(
-                              color: AppTheme.mutedSlate,
-                              fontSize: 14,
-                            ),
+                                color: AppTheme.mutedSlate, fontSize: 14),
                           ),
                           const SizedBox(height: 18),
                           ElevatedButton.icon(
@@ -409,12 +382,9 @@ class _TasksScreenState extends State<TasksScreen> {
                               foregroundColor: Colors.white,
                               elevation: 0,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 12,
-                              ),
+                                  horizontal: 20, vertical: 12),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
+                                  borderRadius: BorderRadius.circular(14)),
                             ),
                           ),
                         ],
@@ -425,7 +395,7 @@ class _TasksScreenState extends State<TasksScreen> {
                     padding: const EdgeInsets.only(bottom: 96),
                     itemCount: items.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) => _taskCard(items[index]),
+                    itemBuilder: (_, index) => _taskCard(items[index]),
                   ),
           ),
         ],
@@ -433,240 +403,7 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
-  Widget _buildCalendarTab() {
-    final firstOfMonth = DateTime(_calendarYear, _calendarMonth, 1);
-    final daysInMonth = DateUtils.getDaysInMonth(_calendarYear, _calendarMonth);
-    final leadingEmpty = firstOfMonth.weekday - 1;
-    final rowCount = ((leadingEmpty + daysInMonth) / 7).ceil();
-    final dayTasks = _tasksOnDay(_selectedDate);
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Calendar',
-                style: TextStyle(
-                  color: AppTheme.headingNavy,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 30,
-                ),
-              ),
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => setState(() => _calendarYear--),
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  Text(
-                    '$_calendarYear',
-                    style: const TextStyle(
-                      color: AppTheme.headingNavy,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => setState(() => _calendarYear++),
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // 12-Month Selector
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: 12,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, index) {
-                final monthNumber = index + 1;
-                final selected = _calendarMonth == monthNumber;
-                final count = _taskCountInMonth(_calendarYear, monthNumber);
-                return GestureDetector(
-                  onTap: () => setState(() => _calendarMonth = monthNumber),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? AppTheme.primaryIndigo
-                          : AppTheme.primarySoftTint,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Center(
-                      child: Text(
-                        count > 0
-                            ? '${_monthsShort[index]} ($count)'
-                            : _monthsShort[index],
-                        style: TextStyle(
-                          color:
-                              selected ? Colors.white : AppTheme.primaryIndigo,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 16),
-          // Month Grid
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppTheme.surfaceWhite,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppTheme.borderLight),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  '${_monthsFull[_calendarMonth - 1]} $_calendarYear',
-                  style: const TextStyle(
-                    color: AppTheme.headingNavy,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (final w in _weekdaysShort)
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            w,
-                            style: const TextStyle(
-                              color: AppTheme.mutedSlate,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                for (int r = 0; r < rowCount; r++)
-                  Row(
-                    children: [
-                      for (int c = 0; c < 7; c++)
-                        Expanded(
-                          child: Builder(
-                            builder: (_) {
-                              final dayNum = (r * 7 + c) - leadingEmpty + 1;
-                              if (dayNum < 1 || dayNum > daysInMonth) {
-                                return const SizedBox(height: 44);
-                              }
-                              final cellDate = DateTime(
-                                _calendarYear,
-                                _calendarMonth,
-                                dayNum,
-                              );
-                              final isSelected =
-                                  _isSameDay(cellDate, _selectedDate);
-                              final isToday =
-                                  _isSameDay(cellDate, DateTime.now());
-                              final hasTasks = _tasksOnDay(cellDate).isNotEmpty;
-
-                              return GestureDetector(
-                                onTap: () =>
-                                    setState(() => _selectedDate = cellDate),
-                                child: Container(
-                                  height: 44,
-                                  margin: const EdgeInsets.all(2),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? AppTheme.primaryIndigo
-                                        : (isToday
-                                            ? AppTheme.primarySoftTint
-                                            : Colors.transparent),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        '$dayNum',
-                                        style: TextStyle(
-                                          color: isSelected
-                                              ? Colors.white
-                                              : AppTheme.headingNavy,
-                                          fontWeight: (isSelected || isToday)
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Container(
-                                        width: 5,
-                                        height: 5,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: hasTasks
-                                              ? (isSelected
-                                                  ? Colors.white
-                                                  : AppTheme.primaryIndigo)
-                                              : Colors.transparent,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            '${_headerDate(_selectedDate)}  •  ${_toEthiopianLabel(_selectedDate)}',
-            style: const TextStyle(
-              color: AppTheme.headingNavy,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (dayTasks.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.borderLight),
-              ),
-              child: const Text(
-                'No tasks scheduled for this day. Tap + to add one.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppTheme.mutedSlate, fontSize: 14),
-              ),
-            )
-          else
-            for (final task in dayTasks) ...[
-              _taskCard(task),
-              const SizedBox(height: 10),
-            ],
-        ],
-      ),
-    );
-  }
-
-  Widget _taskCard(_TaskEntry task) {
+  Widget _taskCard(TaskEntry task) {
     return InkWell(
       onTap: () => _showTaskDetails(task),
       borderRadius: BorderRadius.circular(16),
@@ -678,12 +415,13 @@ class _TasksScreenState extends State<TasksScreen> {
           border: Border.all(color: AppTheme.borderLight),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             GestureDetector(
               onTap: () => _toggleTask(task),
               behavior: HitTestBehavior.opaque,
               child: Padding(
-                padding: const EdgeInsets.only(right: 14),
+                padding: const EdgeInsets.only(right: 12, top: 2),
                 child: Container(
                   width: 24,
                   height: 24,
@@ -700,12 +438,25 @@ class _TasksScreenState extends State<TasksScreen> {
                     ),
                   ),
                   child: task.isCompleted
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 15,
-                          color: Colors.white,
-                        )
+                      ? const Icon(Icons.check_rounded,
+                          size: 15, color: Colors.white)
                       : null,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              margin: const EdgeInsets.only(right: 10, top: 2),
+              decoration: BoxDecoration(
+                color: AppTheme.primarySoftTint,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '#${task.number}',
+                style: const TextStyle(
+                  color: AppTheme.primaryIndigo,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -726,13 +477,51 @@ class _TasksScreenState extends State<TasksScreen> {
                           : TextDecoration.none,
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${_dueLabel(task.dueDate)} • ${task.category}',
-                    style: const TextStyle(
-                      color: AppTheme.mutedSlate,
-                      fontSize: 12.5,
-                    ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        _dueLabel(task.dueDate),
+                        style: const TextStyle(
+                            color: AppTheme.mutedSlate, fontSize: 12.5),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primarySoftTint,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${task.category} › ${task.subcategory}',
+                          style: const TextStyle(
+                            color: AppTheme.primaryIndigo,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (task.reminder != 'No reminder')
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.notifications_none_rounded,
+                                size: 13, color: AppTheme.primaryIndigo),
+                            const SizedBox(width: 3),
+                            Text(
+                              task.reminder,
+                              style: const TextStyle(
+                                color: AppTheme.primaryIndigo,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -743,113 +532,18 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
-  Widget _buildHistoryTab() => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'History',
-              style: TextStyle(
-                color: AppTheme.headingNavy,
-                fontWeight: FontWeight.w800,
-                fontSize: 30,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: _history.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No task history yet',
-                        style: TextStyle(color: AppTheme.mutedSlate),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _history.length,
-                      itemBuilder: (_, i) => ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(
-                          Icons.history_rounded,
-                          color: AppTheme.primaryIndigo,
-                        ),
-                        title: Text(_history[i]),
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      );
-
-  Widget _buildSettingsTab(String signedInEmail) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Settings',
-              style: TextStyle(
-                color: AppTheme.headingNavy,
-                fontWeight: FontWeight.w800,
-                fontSize: 30,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTheme.borderLight),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Signed in Google account',
-                    style: TextStyle(
-                      color: AppTheme.mutedSlate,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    signedInEmail,
-                    style: const TextStyle(
-                      color: AppTheme.headingNavy,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: OutlinedButton(
-                onPressed: () =>
-                    Navigator.of(context).pushReplacementNamed('/login'),
-                child: const Text('Sign out'),
-              ),
-            ),
-          ],
-        ),
-      );
-
-  Widget _filterChip(String label) {
+  Widget _filterChip(String label, int count) {
     final selected = _filter == label;
     return GestureDetector(
       onTap: () => setState(() => _filter = label),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
           color: selected ? AppTheme.primaryIndigo : AppTheme.primarySoftTint,
           borderRadius: BorderRadius.circular(22),
         ),
         child: Text(
-          label,
+          '$label ($count)',
           style: TextStyle(
             color: selected ? Colors.white : AppTheme.primaryIndigo,
             fontSize: 13,
