@@ -43,28 +43,35 @@ class _TasksScreenState extends State<TasksScreen> {
   bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  bool _isWithinNext7Days(DateTime d) {
+  bool _isWithinNext7Days(TaskEntry t) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final diff = DateTime(d.year, d.month, d.day).difference(today).inDays;
-    return diff >= 0 && diff <= 6;
+    for (int i = 0; i < 7; i++) {
+      if (t.isScheduledOn(today.add(Duration(days: i)))) return true;
+    }
+    return false;
   }
 
   String _headerDate(DateTime d) =>
       '${_weekdaysFull[d.weekday - 1]}, ${_monthsFull[d.month - 1]} ${d.day}';
 
-  String _dueLabel(DateTime d) {
-    if (_isSameDay(d, DateTime.now())) return 'Today';
-    return '${_weekdaysShort[d.weekday - 1]}, ${_monthsShort[d.month - 1]} ${d.day}';
+  String _dateLabel(TaskEntry task) {
+    if (!task.hasDateRange) {
+      if (_isSameDay(task.startDate, DateTime.now())) return 'Today';
+      return '${_weekdaysShort[task.startDate.weekday - 1]}, ${_monthsShort[task.startDate.month - 1]} ${task.startDate.day}';
+    }
+    final s = '${_monthsShort[task.startDate.month - 1]} ${task.startDate.day}';
+    final e = '${_monthsShort[task.endDate.month - 1]} ${task.endDate.day}';
+    return '$s – $e';
   }
 
   List<TaskEntry> _tasksForFilter(String filter) {
     if (filter == 'All') return _tasks;
     if (filter == 'Today') {
-      return _tasks.where((t) => _isSameDay(t.dueDate, DateTime.now())).toList();
+      return _tasks.where((t) => t.isScheduledOn(DateTime.now())).toList();
     }
     if (filter == '7 days') {
-      return _tasks.where((t) => _isWithinNext7Days(t.dueDate)).toList();
+      return _tasks.where(_isWithinNext7Days).toList();
     }
     return _tasks.where((t) => t.category == filter).toList();
   }
@@ -155,8 +162,12 @@ class _TasksScreenState extends State<TasksScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _infoBadge(Icons.calendar_today_rounded,
-                      '${_monthsShort[task.dueDate.month - 1]} ${task.dueDate.day}, ${task.dueDate.year}'),
+                  _infoBadge(
+                    Icons.calendar_today_rounded,
+                    task.hasDateRange
+                        ? '${_monthsShort[task.startDate.month - 1]} ${task.startDate.day} – ${_monthsShort[task.endDate.month - 1]} ${task.endDate.day}, ${task.endDate.year}'
+                        : '${_monthsShort[task.startDate.month - 1]} ${task.startDate.day}, ${task.startDate.year}',
+                  ),
                   _infoBadge(Icons.folder_outlined,
                       '${task.category} › ${task.subcategory}'),
                   _infoBadge(Icons.notifications_none_rounded, task.reminder),
@@ -224,8 +235,12 @@ class _TasksScreenState extends State<TasksScreen> {
               tasks: _tasks,
               onToggleTask: _toggleTask,
               onTapTask: _showTaskDetails,
+              onBack: () => setState(() => _tabIndex = 0),
             ),
-          2 => HistoryTab(history: _history),
+          2 => HistoryTab(
+              history: _history,
+              onBack: () => setState(() => _tabIndex = 0),
+            ),
           _ => SettingsTab(
               signedInEmail: signedInEmail,
               categories: _categories,
@@ -240,6 +255,7 @@ class _TasksScreenState extends State<TasksScreen> {
               },
               onSignOut: () =>
                   Navigator.of(context).pushReplacementNamed('/login'),
+              onBack: () => setState(() => _tabIndex = 0),
             ),
         },
       ),
@@ -394,7 +410,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 : ListView.separated(
                     padding: const EdgeInsets.only(bottom: 96),
                     itemCount: items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (_, index) => _taskCard(items[index]),
                   ),
           ),
@@ -484,7 +500,7 @@ class _TasksScreenState extends State<TasksScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        _dueLabel(task.dueDate),
+                        _dateLabel(task),
                         style: const TextStyle(
                             color: AppTheme.mutedSlate, fontSize: 12.5),
                       ),

@@ -9,6 +9,7 @@ class SettingsTab extends StatelessWidget {
     required this.onAddCategory,
     required this.onAddSubcategory,
     required this.onSignOut,
+    required this.onBack,
   });
 
   final String signedInEmail;
@@ -16,6 +17,7 @@ class SettingsTab extends StatelessWidget {
   final ValueChanged<String> onAddCategory;
   final void Function(String category, String subcategory) onAddSubcategory;
   final VoidCallback onSignOut;
+  final VoidCallback onBack;
 
   Future<void> _showAddDialog(
     BuildContext context, {
@@ -59,15 +61,27 @@ class SettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 16, 20, 24),
       children: [
-        const Text(
-          'Settings',
-          style: TextStyle(
-            color: AppTheme.headingNavy,
-            fontWeight: FontWeight.w800,
-            fontSize: 30,
-          ),
+        Row(
+          children: [
+            IconButton(
+              onPressed: onBack,
+              icon: const Icon(
+                Icons.chevron_left_rounded,
+                size: 28,
+                color: AppTheme.headingNavy,
+              ),
+            ),
+            const Text(
+              'Settings',
+              style: TextStyle(
+                color: AppTheme.headingNavy,
+                fontWeight: FontWeight.w800,
+                fontSize: 28,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         Container(

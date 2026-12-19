@@ -7,7 +7,8 @@ class TaskEntry {
     this.number = 0,
     required this.title,
     required this.description,
-    required this.dueDate,
+    required this.startDate,
+    required this.endDate,
     required this.category,
     required this.subcategory,
     required this.reminder,
@@ -18,12 +19,27 @@ class TaskEntry {
   int number;
   final String title;
   final String description;
-  final DateTime dueDate;
+  final DateTime startDate;
+  final DateTime endDate;
   final String category;
   final String subcategory;
   final String reminder;
   final String repeat;
   bool isCompleted;
+
+  DateTime get dueDate => startDate;
+
+  bool get hasDateRange =>
+      startDate.year != endDate.year ||
+      startDate.month != endDate.month ||
+      startDate.day != endDate.day;
+
+  bool isScheduledOn(DateTime day) {
+    final target = DateTime(day.year, day.month, day.day);
+    final start = DateTime(startDate.year, startDate.month, startDate.day);
+    final end = DateTime(endDate.year, endDate.month, endDate.day);
+    return !target.isBefore(start) && !target.isAfter(end);
+  }
 }
 
 class NewTaskScreen extends StatefulWidget {
@@ -51,7 +67,9 @@ class _NewTaskScreenState extends State<NewTaskScreen> {
   final _descriptionController = TextEditingController();
 
   late Map<String, List<String>> _categories;
-  late DateTime _dueDate;
+  bool _useDateRange = false;
+  late DateTime _startDate;
+  late DateTime _endDate;
   late String _category;
   late String _subcategory;
   String _reminder = '30 minutes before';
@@ -74,7 +92,8 @@ class _NewTaskScreenState extends State<NewTaskScreen> {
     final subs = _categories[_category] ?? [];
     _subcategory = subs.isNotEmpty ? subs.first : 'General';
     final now = DateTime.now();
-    _dueDate = DateTime(now.year, now.month, now.day);
+    _startDate = DateTime(now.year, now.month, now.day);
+    _endDate = _startDate;
   }
 
   @override
@@ -86,14 +105,48 @@ class _NewTaskScreenState extends State<NewTaskScreen> {
 
   String _formatDate(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
 
-  Future<void> _pickDate() async {
+  Future<void> _pickSpecificDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _dueDate,
+      initialDate: _startDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
-    if (picked != null && mounted) setState(() => _dueDate = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _startDate = picked;
+        _endDate = picked;
+      });
+    }
+  }
+
+  Future<void> _pickStartDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _startDate = picked;
+        if (_endDate.isBefore(_startDate)) {
+          _endDate = _startDate;
+        }
+      });
+    }
+  }
+
+  Future<void> _pickEndDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _endDate.isBefore(_startDate) ? _startDate : _endDate,
+      firstDate: _startDate,
+      lastDate: DateTime(2035),
+    );
+    if (picked != null && mounted) {
+      setState(() => _endDate = picked);
+    }
   }
 
   Future<int?> _askNumber(String title, String hint) async {
@@ -439,11 +492,17 @@ class _NewTaskScreenState extends State<NewTaskScreen> {
 
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final start = _startDate;
+    final end = _useDateRange
+        ? (_endDate.isBefore(start) ? start : _endDate)
+        : start;
+
     Navigator.of(context).pop(
       TaskEntry(
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim(),
-        dueDate: _dueDate,
+        startDate: start,
+        endDate: end,
         category: _category,
         subcategory: _subcategory,
         reminder: _reminder,
@@ -506,20 +565,90 @@ class _NewTaskScreenState extends State<NewTaskScreen> {
                         decoration: _inputDecoration('What needs to be done?'),
                       ),
                       const SizedBox(height: 16),
-                      _label('Due date'),
+                      _label('Schedule'),
                       Row(
                         children: [
-                          _quickDateChip('Today', today),
-                          const SizedBox(width: 8),
-                          _quickDateChip(
-                              'Tomorrow', today.add(const Duration(days: 1))),
-                          const SizedBox(width: 8),
-                          _quickDateChip(
-                              '+7 days', today.add(const Duration(days: 7))),
+                          _modeChip('Specific date', !_useDateRange, () {
+                            setState(() {
+                              _useDateRange = false;
+                              _endDate = _startDate;
+                            });
+                          }),
+                          const SizedBox(width: 10),
+                          _modeChip('Start & End date', _useDateRange, () {
+                            setState(() {
+                              _useDateRange = true;
+                              if (_endDate.isBefore(_startDate)) {
+                                _endDate = _startDate;
+                              }
+                            });
+                          }),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      _pickerBox(_formatDate(_dueDate), _pickDate),
+                      const SizedBox(height: 12),
+                      if (!_useDateRange) ...[
+                        Row(
+                          children: [
+                            _quickDateChip('Today', today),
+                            const SizedBox(width: 8),
+                            _quickDateChip(
+                                'Tomorrow', today.add(const Duration(days: 1))),
+                            const SizedBox(width: 8),
+                            _quickDateChip(
+                                '+7 days', today.add(const Duration(days: 7))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        _pickerBox(_formatDate(_startDate), _pickSpecificDate),
+                      ] else ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _label('Start date'),
+                                  _pickerBox(
+                                      _formatDate(_startDate), _pickStartDate),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _label('End date'),
+                                  _pickerBox(
+                                      _formatDate(_endDate), _pickEndDate),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        GestureDetector(
+                          onTap: () => setState(() {
+                            _endDate = _startDate.add(const Duration(days: 6));
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primarySoftTint,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Text(
+                              'Set 7-day range',
+                              style: TextStyle(
+                                color: AppTheme.primaryIndigo,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       Row(
                         children: [
@@ -583,12 +712,35 @@ class _NewTaskScreenState extends State<NewTaskScreen> {
     );
   }
 
+  Widget _modeChip(String label, bool active, VoidCallback onTap) =>
+      GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? AppTheme.primaryIndigo : AppTheme.primarySoftTint,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? Colors.white : AppTheme.primaryIndigo,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+
   Widget _quickDateChip(String label, DateTime target) {
-    final active = _dueDate.year == target.year &&
-        _dueDate.month == target.month &&
-        _dueDate.day == target.day;
+    final active = _startDate.year == target.year &&
+        _startDate.month == target.month &&
+        _startDate.day == target.day;
     return GestureDetector(
-      onTap: () => setState(() => _dueDate = target),
+      onTap: () => setState(() {
+        _startDate = target;
+        _endDate = target;
+      }),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
