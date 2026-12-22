@@ -12,9 +12,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _gmailController = TextEditingController();
-  final GoogleSignIn _googleSignIn = GoogleSignIn(
-    scopes: ['email', 'profile'],
-  );
+  final GoogleSignIn _googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
 
   bool _isChecking = false;
 
@@ -25,16 +23,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   bool _isValidGmail(String value) {
-    return RegExp(r'^[^@\s]+@gmail\.com$', caseSensitive: false)
-        .hasMatch(value.trim());
+    return RegExp(
+      r'^[^@\s]+@gmail\.com$',
+      caseSensitive: false,
+    ).hasMatch(value.trim());
   }
 
   void _openHome(String email) {
     if (!mounted) return;
-    Navigator.of(context).pushReplacementNamed(
-      '/tasks',
-      arguments: email.trim().toLowerCase(),
-    );
+    Navigator.of(context)
+        .pushReplacementNamed('/tasks', arguments: email.trim().toLowerCase());
   }
 
   Future<void> _onContinueWithGoogle() async {
@@ -115,10 +113,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const Text(
                     'Plan, schedule and track your tasks',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppTheme.mutedSlate,
-                      fontSize: 15,
-                    ),
+                    style: TextStyle(color: AppTheme.mutedSlate, fontSize: 15),
                   ),
                   const SizedBox(height: 36),
                   TextFormField(
@@ -135,7 +130,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       return null;
                     },
                     decoration: InputDecoration(
-                      labelText: 'Gmail address (optional if using Google popup)',
+                      labelText:
+                          'Gmail address (optional if using Google popup)',
                       hintText: 'yourname@gmail.com',
                       prefixIcon: const Icon(
                         Icons.mail_outline_rounded,
