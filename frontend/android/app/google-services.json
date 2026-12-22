@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "301845589584",
+    "project_id": "taskly-9dd8d",
+    "storage_bucket": "taskly-9dd8d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:301845589584:android:3ebdfba9b3f36d15606b55",
+        "android_client_info": {
+          "package_name": "com.example.taskly"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBkOpsqMK1uUs3Gk1bhuyyCyS4t9K4GERU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
