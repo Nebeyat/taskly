@@ -1,4 +1,3 @@
-cat > src/db.js << 'EOF'
 const path = require('path');
 
 const file = path.join(__dirname, '..', 'taskly.db');
@@ -23,4 +22,3 @@ db.exec(`
 `);
 
 module.exports = db;
-EOF
