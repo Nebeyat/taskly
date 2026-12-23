@@ -1,11 +1,16 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:taskly/screen/login.dart';
 import 'package:taskly/screen/splash.dart';
 import 'package:taskly/screen/tasks.dart';
 import 'package:taskly/theme/theme.dart';
+import 'firebase_options.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const TasklyApp());
 }
 
